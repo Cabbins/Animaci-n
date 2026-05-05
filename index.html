@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Desplazamiento horizontal en sin(bx + c)</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --panel: #181b2e;
+    --ink: #e8ecff;
+    --muted: #9aa3c7;
+    --accent: #5cc8ff;
+    --accent2: #ff7ab6;
+    --grid: #2a2f4a;
+    --axis: #6b73a3;
+    --good: #7ee787;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 24px;
+  }
+  h1 {
+    font-size: 22px;
+    margin: 0 0 4px 0;
+    font-weight: 600;
+  }
+  p.lede {
+    color: var(--muted);
+    margin: 0 0 18px 0;
+    max-width: 900px;
+    line-height: 1.5;
+  }
+  .stage {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    max-width: 1100px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #0b0e1c;
+    border-radius: 8px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  button {
+    background: #232744;
+    color: var(--ink);
+    border: 1px solid #353a5e;
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.15s;
+  }
+  button:hover { background: #2d3354; }
+  button.primary { background: #2a4d77; border-color: #3a6ea5; }
+  button.primary:hover { background: #335c8d; }
+  .status {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: #11142a;
+    border-radius: 8px;
+    border-left: 3px solid var(--accent);
+    line-height: 1.6;
+    font-size: 14px;
+    min-height: 60px;
+  }
+  .formula {
+    font-family: "Cambria Math", "Times New Roman", serif;
+    font-style: italic;
+    color: var(--accent);
+  }
+  .pink { color: var(--accent2); }
+  .green { color: var(--good); }
+  kbd {
+    background:#2a2f4a; padding:2px 6px; border-radius:4px;
+    font-size:12px; color:var(--ink);
+  }
+</style>
+</head>
+<body>
+  <h1>¿Por qué el desplazamiento horizontal depende de la longitud de onda?</h1>
+  <p class="lede">
+    En <span class="formula">sin(bx + c)</span>, el número <span class="formula">c</span> que sumas
+    no es el desplazamiento real en el eje x. El desplazamiento real es
+    <span class="formula">c / b</span>, porque <span class="formula">sin(bx + c) = sin(b(x + c/b))</span>.
+    Esta animación lo demuestra paso a paso.
+  </p>
+
+  <div class="stage">
+    <canvas id="cv" width="1080" height="520"></canvas>
+    <div class="controls">
+      <button class="primary" id="play">▶ Reproducir todo</button>
+      <button data-step="0">1. sin(x)</button>
+      <button data-step="1">2. sin(x + π/2)</button>
+      <button data-step="2">3. sin(2x)</button>
+      <button data-step="3">4. sin(2x + π/2) — sólo π/4</button>
+      <button data-step="4">5. sin(2x + π) — ¡ahora sí!</button>
+      <button data-step="5">6. Comparación final</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const status = document.getElementById('status');
+
+// Logical coordinate system
+const PAD_L = 70, PAD_R = 30, PAD_T = 40, PAD_B = 60;
+const W = cv.width, H = cv.height;
+const plotW = W - PAD_L - PAD_R;
+const plotH = H - PAD_T - PAD_B;
+
+// x range: -π .. 3π
+const X_MIN = -Math.PI, X_MAX = 3*Math.PI;
+const Y_MIN = -1.4, Y_MAX = 1.4;
+
+function xToPx(x){ return PAD_L + (x - X_MIN)/(X_MAX - X_MIN) * plotW; }
+function yToPx(y){ return PAD_T + (Y_MAX - y)/(Y_MAX - Y_MIN) * plotH; }
+
+function drawAxes(){
+  ctx.fillStyle = '#0b0e1c';
+  ctx.fillRect(0,0,W,H);
+
+  // grid: vertical lines at multiples of π/4
+  ctx.strokeStyle = '#1a1f38';
+  ctx.lineWidth = 1;
+  for(let k = -4; k <= 12; k++){
+    const x = k*Math.PI/4;
+    if(x < X_MIN || x > X_MAX) continue;
+    ctx.beginPath();
+    ctx.moveTo(xToPx(x), PAD_T);
+    ctx.lineTo(xToPx(x), PAD_T + plotH);
+    ctx.stroke();
+  }
+  // major grid at multiples of π/2
+  ctx.strokeStyle = 'var(--grid)';
+  ctx.strokeStyle = '#2a2f4a';
+  for(let k = -2; k <= 6; k++){
+    const x = k*Math.PI/2;
+    if(x < X_MIN || x > X_MAX) continue;
+    ctx.beginPath();
+    ctx.moveTo(xToPx(x), PAD_T);
+    ctx.lineTo(xToPx(x), PAD_T + plotH);
+    ctx.stroke();
+  }
+  // horizontal grid at y = -1, 0, 1
+  for(const y of [-1, 0, 1]){
+    ctx.beginPath();
+    ctx.moveTo(PAD_L, yToPx(y));
+    ctx.lineTo(PAD_L + plotW, yToPx(y));
+    ctx.stroke();
+  }
+
+  // axes
+  ctx.strokeStyle = '#6b73a3';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(PAD_L, yToPx(0));
+  ctx.lineTo(PAD_L + plotW, yToPx(0));
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(xToPx(0), PAD_T);
+  ctx.lineTo(xToPx(0), PAD_T + plotH);
+  ctx.stroke();
+
+  // x-axis labels at multiples of π/2
+  ctx.fillStyle = '#9aa3c7';
+  ctx.font = '13px "Cambria Math", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const labels = [
+    {x: -Math.PI, t: '−π'},
+    {x: -Math.PI/2, t: '−π/2'},
+    {x: 0, t: '0'},
+    {x: Math.PI/2, t: 'π/2'},
+    {x: Math.PI, t: 'π'},
+    {x: 3*Math.PI/2, t: '3π/2'},
+    {x: 2*Math.PI, t: '2π'},
+    {x: 5*Math.PI/2, t: '5π/2'},
+    {x: 3*Math.PI, t: '3π'},
+  ];
+  for(const L of labels){
+    ctx.fillText(L.t, xToPx(L.x), yToPx(0) + 8);
+  }
+
+  // y-axis labels
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for(const y of [-1, 1]){
+    ctx.fillText(y.toString(), PAD_L - 8, yToPx(y));
+  }
+}
+
+function drawCurve(fn, color, width=2.5, dash=[]){
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  const N = 800;
+  for(let i = 0; i <= N; i++){
+    const x = X_MIN + (X_MAX - X_MIN) * i / N;
+    const y = fn(x);
+    const px = xToPx(x), py = yToPx(y);
+    if(i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// highlight a marker: vertical dotted line + dot at (x, fn(x))
+function marker(x, fn, color, label){
+  const px = xToPx(x), py = yToPx(fn(x));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();
+  ctx.moveTo(px, yToPx(0));
+  ctx.lineTo(px, py);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(px, py, 5, 0, Math.PI*2);
+  ctx.fill();
+
+  if(label){
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(label, px + 8, py - 4);
+  }
+}
+
+// arrow showing horizontal shift
+function shiftArrow(xFrom, xTo, y, color, label){
+  const yPx = yToPx(y);
+  const x1 = xToPx(xFrom), x2 = xToPx(xTo);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, yPx);
+  ctx.lineTo(x2, yPx);
+  ctx.stroke();
+  // arrow head
+  const dir = Math.sign(x2 - x1) || 1;
+  ctx.beginPath();
+  ctx.moveTo(x2, yPx);
+  ctx.lineTo(x2 - 10*dir, yPx - 6);
+  ctx.lineTo(x2 - 10*dir, yPx + 6);
+  ctx.closePath();
+  ctx.fill();
+
+  if(label){
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(label, (x1+x2)/2, yPx - 8);
+  }
+}
+
+function topTitle(text, color='#e8ecff'){
+  ctx.fillStyle = color;
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(text, PAD_L, 8);
+}
+
+// Frame renderer: receives "phase" 0..1 and step index
+function render(step, t){
+  drawAxes();
+
+  // Color palette
+  const C_BASE = '#5cc8ff';   // base function (sin x or sin 2x)
+  const C_SHIFT = '#ff7ab6';  // shifted function
+  const C_TARGET = '#7ee787'; // marker color
+  const C_GHOST = '#5cc8ff66';
+
+  if(step === 0){
+    // sin(x), highlight midpoint between 0 and π → value at x=π/2 is 1
+    topTitle('Paso 1 · y = sin(x)', C_BASE);
+    drawCurve(x => Math.sin(x), C_BASE, 3);
+    marker(Math.PI/2, x => Math.sin(x), C_TARGET, 'punto medio: x = π/2');
+    statusHTML(`
+      Punto de referencia: el <span class="green">valor de sin(x) en x = π/2</span>
+      (la mitad del primer arco entre 0 y π). Ese valor es 1.
+      Lo seguiremos en cada paso.
+    `);
+  }
+  else if(step === 1){
+    // animate shift of sin(x) → sin(x + π/2)
+    topTitle('Paso 2 · y = sin(x + π/2) — desplaza π/2 a la izquierda', C_SHIFT);
+    // ghost original
+    drawCurve(x => Math.sin(x), C_GHOST, 2, [6,6]);
+    // animated shift c from 0 to π/2
+    const c = t * Math.PI/2;
+    drawCurve(x => Math.sin(x + c), C_SHIFT, 3);
+    // marker tracking the point: original at x=π/2 → new x = π/2 - c
+    const xNow = Math.PI/2 - c;
+    marker(xNow, x => Math.sin(x + c), C_TARGET,
+           c < 0.01 ? 'x = π/2' : (c > Math.PI/2 - 0.01 ? 'ahora en x = 0' : null));
+    // arrow
+    if(c > 0.05){
+      shiftArrow(Math.PI/2, xNow, 1.25, C_SHIFT, `c = ${(c/Math.PI).toFixed(2)}π`);
+    }
+    statusHTML(`
+      <b>b = 1</b>, así que sumar <span class="formula">c = π/2</span> dentro del seno
+      desplaza la gráfica <b>π/2 unidades a la izquierda</b>. El punto que estaba
+      en <span class="green">x = π/2</span> ahora cae justo en <span class="green">x = 0</span>
+      (la intersección con el eje y). Aquí “sumar π/2” coincide con “mover π/2”.
+    `);
+  }
+  else if(step === 2){
+    topTitle('Paso 3 · y = sin(2x) — el período se reduce a la mitad (π)', C_BASE);
+    drawCurve(x => Math.sin(2*x), C_BASE, 3);
+    // marker at x=π/4 → midpoint of first arc of sin(2x) (between 0 and π/2)
+    marker(Math.PI/4, x => Math.sin(2*x), C_TARGET, 'punto medio: x = π/4');
+    // also show that sin(2x) at x=π/2 is sin(π)=0
+    statusHTML(`
+      Al multiplicar por <b>b = 2</b>, la función completa <b>una onda cada π</b>
+      (no cada 2π). El “punto medio del primer arco” ya no está en π/2; está en
+      <span class="green">x = π/4</span>. <i>Aquí está la clave: la gráfica vive
+      en una escala horizontal comprimida a la mitad.</i>
+    `);
+  }
+  else if(step === 3){
+    topTitle('Paso 4 · y = sin(2x + π/2) — sólo se mueve π/4, no π/2', C_SHIFT);
+    drawCurve(x => Math.sin(2*x), C_GHOST, 2, [6,6]);
+    const c = t * Math.PI/2;
+    drawCurve(x => Math.sin(2*x + c), C_SHIFT, 3);
+    // The point originally at x = π/4 (where sin(2x)=1) moves to x = π/4 - c/2
+    const xNow = Math.PI/4 - c/2;
+    marker(xNow, x => Math.sin(2*x + c), C_TARGET,
+           c < 0.01 ? 'x = π/4' : (c > Math.PI/2 - 0.01 ? 'ahora en x = 0' : null));
+    if(c > 0.05){
+      shiftArrow(Math.PI/4, xNow, 1.25, C_SHIFT,
+                 `desplazamiento real = c/b = ${(c/Math.PI).toFixed(2)}π / 2`);
+    }
+    statusHTML(`
+      Sumamos <span class="formula">c = π/2</span> igual que antes, pero
+      <b>b = 2</b>. El desplazamiento real es
+      <span class="formula">c / b = (π/2) / 2 = <b>π/4</b></span>.
+      El punto que estaba en x = π/4 cae en x = 0 — ¡pero el “1” que estaba en
+      x = π/2 todavía no llega al eje y! Por eso “sumar π/2” <b>no</b> mueve la
+      gráfica π/2 unidades cuando b ≠ 1.
+    `);
+  }
+  else if(step === 4){
+    topTitle('Paso 5 · y = sin(2x + π) = sin(2(x + π/2)) — ahora sí, π/2 a la izquierda', C_SHIFT);
+    drawCurve(x => Math.sin(2*x), C_GHOST, 2, [6,6]);
+    const c = t * Math.PI;
+    drawCurve(x => Math.sin(2*x + c), C_SHIFT, 3);
+    // The point originally at x = π/2 (where sin(2x)=sin(π)=0 going down) — but the user's
+    // intent: bring "the value originally at x=π/2" to x=0. With b=2, you need shift = π/2,
+    // so c = b·shift = 2·(π/2) = π.
+    const xNow = Math.PI/2 - c/2;
+    marker(xNow, x => Math.sin(2*x + c), C_TARGET,
+           c < 0.01 ? 'x = π/2' : (c > Math.PI - 0.01 ? 'ahora en x = 0' : null));
+    if(c > 0.05){
+      shiftArrow(Math.PI/2, xNow, 1.25, C_SHIFT,
+                 `desplazamiento real = π/${(Math.PI/(c/2)).toFixed(0)} = c/b`);
+    }
+    statusHTML(`
+      Para mover la gráfica de sin(2x) <b>π/2 unidades</b> a la izquierda, hay que
+      sumar <span class="formula">c = b · (π/2) = 2 · π/2 = <b>π</b></span> dentro
+      del seno. Factorizando se ve claro:
+      <span class="formula">sin(2x + π) = sin(2(x + π/2))</span>. El “+π/2” real
+      vive <b>fuera</b> del factor b — por eso siempre conviene factorizar antes
+      de leer el desplazamiento.
+    `);
+  }
+  else if(step === 5){
+    topTitle('Resumen · el desplazamiento real es c/b, no c', '#e8ecff');
+    // Show three curves stacked visually
+    drawCurve(x => Math.sin(2*x),       C_GHOST,                  2, [6,6]);
+    drawCurve(x => Math.sin(2*x + Math.PI/2), '#ff7ab6aa', 2.5);
+    drawCurve(x => Math.sin(2*x + Math.PI),   '#7ee787',   3);
+
+    // Legend
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const legX = PAD_L + 14, legY = PAD_T + 14;
+    function legendItem(y, color, dashed, text){
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dashed ? 2 : 3;
+      ctx.setLineDash(dashed ? [6,6] : []);
+      ctx.beginPath(); ctx.moveTo(legX, y); ctx.lineTo(legX+30, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.fillText(text, legX + 38, y);
+    }
+    legendItem(legY,    C_GHOST,   true,  'sin(2x)        — base');
+    legendItem(legY+22, '#ff7ab6', false, 'sin(2x + π/2)  — desplazada sólo π/4');
+    legendItem(legY+44, '#7ee787', false, 'sin(2x + π)    — desplazada π/2  ✓');
+
+    statusHTML(`
+      <b>Regla general:</b>
+      <span class="formula">sin(bx + c) = sin(b(x + c/b))</span>.
+      El desplazamiento horizontal real es <span class="formula">c/b</span>.
+      <br>
+      • Con b = 1: sumar π/2 ⇒ mover π/2.<br>
+      • Con b = 2: sumar π/2 ⇒ mover sólo π/4. Para mover π/2 hay que sumar π.<br>
+      Por eso el desplazamiento se mide en <b>fracciones de la longitud de onda</b>
+      (T = 2π/b), no en el número que sumas literalmente.
+    `);
+  }
+}
+
+function statusHTML(html){
+  status.innerHTML = html;
+}
+
+// Animation loop
+let currentStep = 0;
+let phase = 0;        // 0..1 within step
+let rafId = null;
+let playingAll = false;
+let lastTime = 0;
+const STEP_DURATION = [1500, 2200, 1500, 2400, 2400, 2500]; // ms per step
+const HOLD_AFTER = 600;
+
+function startStep(step, autoAdvance=false){
+  cancelAnimationFrame(rafId);
+  currentStep = step;
+  phase = 0;
+  lastTime = performance.now();
+  function tick(now){
+    const dt = now - lastTime;
+    lastTime = now;
+    const dur = STEP_DURATION[step];
+    phase = Math.min(1, phase + dt / dur);
+    render(step, phase);
+    if(phase < 1){
+      rafId = requestAnimationFrame(tick);
+    } else {
+      if(autoAdvance && step < STEP_DURATION.length - 1){
+        setTimeout(() => startStep(step + 1, true), HOLD_AFTER);
+      } else {
+        playingAll = false;
+        document.getElementById('play').textContent = '▶ Reproducir todo';
+      }
+    }
+  }
+  rafId = requestAnimationFrame(tick);
+}
+
+document.getElementById('play').addEventListener('click', () => {
+  if(playingAll){
+    cancelAnimationFrame(rafId);
+    playingAll = false;
+    document.getElementById('play').textContent = '▶ Reproducir todo';
+    return;
+  }
+  playingAll = true;
+  document.getElementById('play').textContent = '⏸ Pausar';
+  startStep(0, true);
+});
+
+document.querySelectorAll('button[data-step]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    playingAll = false;
+    document.getElementById('play').textContent = '▶ Reproducir todo';
+    startStep(parseInt(btn.dataset.step, 10), false);
+  });
+});
+
+// Initial frame
+render(0, 1);
+statusHTML(`
+  Pulsa <kbd>▶ Reproducir todo</kbd> o usa los botones para avanzar paso a paso.
+  Cada paso muestra cómo el mismo número sumado dentro del seno produce
+  desplazamientos distintos según el coeficiente b.
+`);
+</script>
+</body>
+</html>
